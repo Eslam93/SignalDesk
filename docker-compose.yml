@@ -1,0 +1,100 @@
+# SignalDesk — isolated local stack.
+#
+# Ports are deliberately offset to avoid colliding with other Postgres/Redis
+# instances you might be running:
+#   default Postgres: 5432, default Redis: 6379
+#   SignalDesk:       postgres 5433, redis 6380, api 8000, web 5173
+#
+# To merge an upstream mock-server compose at runtime:
+#   docker compose -f docker-compose.yml -f path/to/mock-compose.yml up
+# Or set MOCK_API_BASE_URL=http://<mock-service-name>:<port> in .env and
+# run the two composes on the same network.
+
+name: signaldesk
+
+networks:
+  signaldesk-net:
+    name: signaldesk-net
+    driver: bridge
+
+volumes:
+  signaldesk-pg-data:
+    name: signaldesk-pg-data
+  signaldesk-redis-data:
+    name: signaldesk-redis-data
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: signaldesk-postgres
+    restart: unless-stopped
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: signaldesk
+      POSTGRES_PASSWORD: signaldesk
+      POSTGRES_DB: signaldesk
+    volumes:
+      - signaldesk-pg-data:/var/lib/postgresql/data
+    networks:
+      - signaldesk-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U signaldesk -d signaldesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: signaldesk-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - signaldesk-redis-data:/data
+    networks:
+      - signaldesk-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: signaldesk-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Browser origin that hits /api/agent/run — keep in sync with the
+      # published frontend port.
+      CORS_ORIGINS: "http://localhost:5173,http://127.0.0.1:5173"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - signaldesk-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: signaldesk-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    environment:
+      # Browser runs on the host, so it reaches the backend via the
+      # published host port, not the docker network DNS name.
+      VITE_API_URL: "http://localhost:8000"
+    depends_on:
+      - backend
+    networks:
+      - signaldesk-net

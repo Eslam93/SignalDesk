@@ -1,0 +1,34 @@
+.git
+.gitignore
+.github
+.venv
+venv
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.env
+.env.*
+!.env.example
+
+# Don't pull frontend into the backend build context.
+frontend
+
+# Local data / build artifacts
+dist
+build
+
+# Editor / OS
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Docs we don't need at build time
+*.md
+!README.md
+
+# Scripts folder is a dev-smoke-test utility, not needed at runtime
+scripts

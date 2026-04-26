@@ -1,0 +1,90 @@
+# Fixture-driven pipeline assertions. Each entry pairs a Teams-shaped
+# message with the ground-truth verdict the EXTRACT and DEDUP steps
+# should reach. The pipeline tests script the FakeLLM to return the
+# ``extract`` and ``dedup`` blocks below and assert that the
+# resulting Draft matches.
+#
+# Add new entries here when a regression surfaces — no test code edits
+# needed for new ground-truth cases.
+
+- name: ooo_message
+  message:
+    id: msg-001
+    sender: Alice Park
+    body: "I'm OOO until next Wednesday. Catch you all then!"
+  extract:
+    is_feature_request: false
+    reason_not_feature: "Out-of-office notice; not a feature request."
+  dedup: null
+  expect:
+    is_feature_request: false
+    decision: skip
+    skip_reason_substring: "Out-of-office"
+
+- name: pr_review_request
+  message:
+    id: msg-002
+    sender: Bob Chen
+    body: "Hey team, mind reviewing my PR for the auth refactor when you get a sec?"
+  extract:
+    is_feature_request: false
+    reason_not_feature: "PR review request; not a feature request."
+  dedup: null
+  expect:
+    is_feature_request: false
+    decision: skip
+    skip_reason_substring: "PR review"
+
+- name: chitchat
+  message:
+    id: msg-003
+    sender: Carol Wei
+    body: "Fresh coffee in the kitchen if anyone needs a refill ☕"
+  extract:
+    is_feature_request: false
+    reason_not_feature: "Office chit-chat; not a feature request."
+  dedup: null
+  expect:
+    is_feature_request: false
+    decision: skip
+    skip_reason_substring: "chit-chat"
+
+- name: new_feature_creates_ticket
+  message:
+    id: msg-004
+    sender: Dana Patel
+    body: "Acme is asking for a Slack-style export of audit logs in JSON. Compliance ask."
+  extract:
+    is_feature_request: true
+    client_name: Acme
+    feature_summary: "Audit-log JSON export endpoint"
+    feature_details: "Export audit logs in JSON for compliance review."
+  dedup:
+    decision: create
+    matching_key: null
+    reasoning: "No existing ticket covers JSON audit export."
+  expect:
+    is_feature_request: true
+    decision: create
+    client_name: Acme
+    ticket_summary_substring: "audit"
+
+- name: dup_request_comments_on_existing_ticket
+  message:
+    id: msg-005
+    sender: Erin Walsh
+    body: "Acme is back asking about Slack exports — same as before."
+  extract:
+    is_feature_request: true
+    client_name: Acme
+    feature_summary: "Slack export of audit logs"
+    feature_details: "Acme wants the audit-log export feature."
+  dedup:
+    decision: update
+    matching_key: BRIDGE-1
+    reasoning: "BRIDGE-1 already tracks the audit-log JSON export."
+  expect:
+    is_feature_request: true
+    decision: update
+    client_name: Acme
+    matching_jira_key: BRIDGE-1
